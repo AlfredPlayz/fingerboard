@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Violin Fingering Player</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 0; background: #1d1a17; color: #eee; }
+  header { display: flex; gap: 10px; align-items: center; padding: 12px 16px; flex-wrap: wrap; background: #2a2622; }
+  button, input[type=file], select { font: inherit; }
+  button { background: #c8873a; color: #111; border: 0; border-radius: 6px; padding: 6px 14px; cursor: pointer; }
+  button.ghost { background: #3a332c; color: #eee; }
+  #msg { color: #f6b26b; }
+  #sheetwrap { position: relative; background: #fff; max-height: 260px; overflow: auto; margin: 8px 16px; border-radius: 6px; cursor: pointer; }
+  #sheetwrap[hidden] { display: none; }
+  #sheet { position: relative; z-index: 1; }
+  #hl { position: absolute; z-index: 0; background: #fff3b0; border-radius: 4px; }
+  #sheet .hm path { fill: var(--hm); stroke: var(--hm); }
+  #sheet .cur path { fill: var(--fc); stroke: var(--fc); }
+  .fl { font-family: system-ui, sans-serif; font-weight: 600; text-anchor: middle; paint-order: stroke; stroke: #fff; stroke-width: 3px; }
+  body.printing #sheet { width: 1000px; }
+  @media print {
+    @page { size: A4; margin: 0; }
+    body { background: #fff; }
+    body > :not(#sheetwrap), #hl, .loopbox { display: none !important; }
+    #sheetwrap { max-height: none; overflow: visible; margin: 0; border-radius: 0; }
+    body.printing #sheet { width: 100%; }
+    #sheet svg { display: block; width: 100%; height: auto; max-height: 100vh; break-after: page; }
+    #sheet svg:last-of-type { break-after: auto; }
+  }
+  #why { margin: 0 16px 12px; padding: 10px 14px; background: #2a2622; border-radius: 8px; max-width: 900px; }
+  #why[hidden] { display: none; }
+  #why ul { margin: 6px 0; padding-left: 20px; }
+  #why small { color: #999; }
+  .diff { font-weight: bold; margin-left: 8px; }
+  #alts { padding: 0 16px 16px; }
+  body:not(.editing) #alts { display: none; }
+  .alt { padding: 8px 0; border-top: 1px solid #3a332c; }
+  .alt .seq { font: 13px ui-monospace, monospace; margin: 4px 0 6px; }
+  canvas { display: block; margin: 0 auto; max-width: 100%; }
+  /* The note strip and fix panel only exist in Edit mode (paused), so nothing scrolls while you play. */
+  #notes { display: none; gap: 4px; overflow-x: auto; padding: 8px 16px 16px; }
+  body.editing #notes { display: flex; }
+  body:not(.editing) #fix { display: none; }
+  .n { flex: none; background: #2f2a25; border-radius: 6px; padding: 4px 8px; text-align: center; line-height: 1.3; font-size: 12px; }
+  .n.on { outline: 2px solid #ffd27a; }
+  .n b { font-size: 14px; }
+  .n .printed { text-decoration: underline; }
+  .n.gstart { margin-left: 14px; }
+  .n.grp:not(.on) { background: #4a3e31; }
+  button.n { border: 2px solid transparent; color: #eee; cursor: pointer; }
+  button.n.fixed { border-color: #6fb3ff; }
+  #fix { padding: 0 16px 16px; line-height: 2.4; }
+  #fix button { margin-right: 4px; }
+  dialog { background: #2a2622; color: #eee; border: 1px solid #4a3e31; border-radius: 10px; padding: 20px 24px; min-width: 320px; }
+  dialog::backdrop { background: rgba(0,0,0,0.5); }
+  dialog h2 { margin: 0 0 12px; font-size: 18px; }
+  dialog label { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 6px 0; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+  button.on { background: #6fb3ff; color: #111; }
+  .loopbox { position: absolute; z-index: 0; background: rgba(111,179,255,0.22); border: 2px solid rgba(111,179,255,0.7); border-radius: 4px; pointer-events: none; }
+  .lib { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid #3a332c; }
+  .lib input { flex: 1; font: inherit; background: #1d1a17; color: #eee; border: 1px solid #4a3e31; border-radius: 4px; padding: 4px 6px; }
+  .lib small { color: #999; white-space: nowrap; }
+  #library { min-width: 520px; }
+  footer { padding: 0 16px 16px; color: #888; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <label><span id="filelabel">Sheet (photo, PDF or MusicXML):</span> <input type="file" id="file" accept="image/*,.pdf,.xml,.musicxml,.mxl"></label>
+  <button id="demo" class="ghost">Load demo</button>
+  <button id="restart" class="ghost" aria-label="Back to start">⏮</button>
+  <button id="play">▶ Play</button>
+  <label>Speed <input type="range" id="speed" min="0.25" max="1.5" step="0.05"> <span id="speedv"></span></label>
+  <button id="loop" class="ghost">⟲ Loop</button>
+  <button id="edit" class="ghost">✎ Edit fingering</button>
+  <button id="heat" class="ghost" title="Colour notes on the sheet by how hard they are to play">◐ Difficulty</button>
+  <button id="print" class="ghost" title="Print the sheet with fingerings, or save it as a PDF">⎙ Print</button>
+  <button id="libraryBtn" class="ghost">♫ Library</button>
+  <button id="settingsBtn" class="ghost" aria-label="Settings">⚙ Settings</button>
+  <span id="msg"></span> <button id="retry" hidden>Retry</button>
+</header>
+<div id="sheetwrap" title="Click a note to start from there"><div id="hl" hidden></div><div id="sheet"></div></div>
+<canvas id="c" width="960" height="540" aria-label="Violin fingerboard and bow animation"></canvas>
+<div id="why" hidden></div>
+<div id="notes" aria-label="Notes with fingering"></div>
+<div id="fix" hidden>
+  <span id="fixwhat"></span><br>
+  Finger: <button data-f="0">open</button><button data-f="1">1</button><button data-f="2">2</button><button data-f="3">3</button><button data-f="4">4</button>
+  &nbsp; String: <button data-s="G">G</button><button data-s="D">D</button><button data-s="A">A</button><button data-s="E">E</button>
+  &nbsp; <button data-reset>Reset to sheet</button><button data-close>Close</button>
+</div>
+<div id="alts"><button id="altBtn" class="ghost">⇄ Alternatives for this passage</button> <small>(the loop's bars, or the current bar)</small><div id="altList"></div></div>
+
+<dialog id="settings">
+  <h2>Settings</h2>
+  <label>Show sheet music <input type="checkbox" id="s-showSheet"></label>
+  <label>Fingerings on the sheet
+    <select id="s-sheetFing"><option value="all">Every note</option><option value="key">Only where it matters</option><option value="off">Off</option></select></label>
+  <label>Fingering style
+    <select id="s-style"><option value="advanced">Advanced (shifts freely, fewer open strings)</option><option value="beginner">Comfortable (low positions, open strings)</option><option value="minimal">Minimal movement (few shifts)</option><option value="onestring">Stay on one string (even tone)</option></select></label>
+  <label>Left-hand outline
+    <select id="s-hand"><option value="off">Off</option><option value="playing">While playing</option><option value="always">Always</option></select></label>
+  <label>Left-handed violin (mirrored) <input type="checkbox" id="s-leftHanded"></label>
+  <label>Show bow and bridge <input type="checkbox" id="s-showBow"></label>
+  <label>Colour per finger <input type="checkbox" id="s-fingerColors"></label>
+  <label>Note names
+    <select id="s-names"><option value="letter">C D E</option><option value="solfege">Do Re Mi</option></select></label>
+  <label>Count-in bar before playing <input type="checkbox" id="s-countIn"></label>
+  <label>Metronome while playing <input type="checkbox" id="s-metronome"></label>
+  <label>Volume <input type="range" id="s-volume" min="0" max="1.5" step="0.05"></label>
+  <label>Room echo <input type="range" id="s-reverb" min="0" max="0.6" step="0.02"></label>
+  <div class="row"><button id="s-reset" class="ghost">Reset to defaults</button>
+    <form method="dialog"><button>Done</button></form></div>
+</dialog>
+
+<dialog id="library">
+  <h2>Library</h2>
+  <div id="libList"></div>
+  <div class="row"><form method="dialog"><button>Close</button></form></div>
+</dialog>
+
+<footer>Space = play/pause · click the sheet to jump · Violin samples: FluidR3 GM soundfont, CC-BY 3.0, via gleitz/midi-js-soundfonts. Sheet rendering: OpenSheetMusicDisplay (BSD-3).</footer>
+<script src="solver.js"></script>
+<script src="osmd.min.js"></script>
+<script src="violin-mp3.js"></script>
+<script src="ornaments.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

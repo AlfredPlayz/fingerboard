@@ -1,9 +1,9 @@
-# Violin Fingering Player
+# Fingerboard
 
 Opens a MusicXML score, works out a violin fingering, and plays it with a fingerboard and bow animation.
 The fingerings are written on the sheet, and you can change, loop and print them.
 
-**Online:** https://alfredplayz.github.io/violin-fingering/ (MusicXML files only; your pieces are saved in your browser)
+**Online:** https://alfredplayz.github.io/fingerboard/ (MusicXML files only; your pieces are saved in your browser)
 
 **On your computer**, to also read photos and PDFs: install [Audiveris](https://github.com/Audiveris/audiveris), then
 
